@@ -12,6 +12,26 @@ public enum BLAKE2D_VERSION_STRING = "0.5.1";
 private import std.digest;
 private import core.bitop : bswap, ror;
 
+// NOTE: LLVM tunes x86-64-v2 for Sandy Bridge, where SHLD is used for rotates.
+// SHLD is slow on AMD Zen and halves compress throughput.
+version (LDC)
+{
+    version (X86_64) version = LDC_X86;
+    else version (X86) version = LDC_X86;
+}
+version (LDC_X86)
+{
+    private import ldc.attributes : target;
+    /// Function attribute keeping rotates as ROL/ROR.
+    private enum PLAIN_ROTATE = target("no-fast-shld-rotate");
+}
+else
+{
+    private import std.meta : AliasSeq;
+    /// No-op function attribute.
+    private alias PLAIN_ROTATE = AliasSeq!();
+}
+
 // Private status flags for enforcing behavior
 private enum
 {
@@ -363,6 +383,8 @@ private:
 
     int status; /// Internal status flags.
 
+    /// Compress one block from message words m into h.
+    @(PLAIN_ROTATE)
     void compress(const(T)* m) @trusted
     {
         // The work vector lives in scalars rather than a T[16]: DMD does not
