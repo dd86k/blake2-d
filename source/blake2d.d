@@ -112,6 +112,14 @@ struct BLAKE2b(uint digestSize = 512, immutable(ubyte)[] initKey = null)
 ///     initKey = Optional compile-time key (at most 32 bytes). When set,
 ///         the instance starts pre-keyed and the runtime `key()` method is
 ///         unavailable. `finish()` leaves the key in place for reuse.
+///
+/// Examples:
+/// ---
+/// // Defines BLAKE2s160 with Template API, OOP API, and helper function.
+/// alias BLAKE2s160 = BLAKE2s!(160);
+/// auto blake2s160Of(T...)(T data) { return digest!(BLAKE2s160, T)(data); }
+/// alias BLAKE2s160Digest = WrapperDigestKeyed!BLAKE2s160;
+/// ---
 struct BLAKE2s(uint digestSize = 256, immutable(ubyte)[] initKey = null)
 {
     static assert(digestSize >= 8 && digestSize <= 256,
@@ -122,23 +130,7 @@ struct BLAKE2s(uint digestSize = 256, immutable(ubyte)[] initKey = null)
     alias instance this;
 }
 
-/// BLAKE2 implementation.
-///
-/// It is strongly recommended to use the BLAKE2b512 and BLAKE2s256 aliases
-/// instead of playing with this.
-/// 
-/// If you wish to set a digest size, use the BLAKE2b and BLAKE2s structure
-/// templates.
-///
-/// BLAKE2X (XOF) is not supported.
-///
-/// Examples:
-/// ---
-/// // Defines BLAKE2s160 with Template API, OOP API, and helper function.
-/// alias BLAKE2s160 = BLAKE2s!(160);
-/// auto blake2s160_Of(T...)(T data) { return digest!(BLAKE2s160, T)(data); }
-/// public alias BLAKE2s160Digest = WrapperDigest!BLAKE2s160;
-/// ---
+/// BLAKE2 implementation shared by BLAKE2b and BLAKE2s.
 ///
 /// Params:
 ///     T = Type alias. ulong for BLAKE2b and uint for BLAKE2s. Untested with other types.
@@ -153,7 +145,7 @@ struct BLAKE2s(uint digestSize = 256, immutable(ubyte)[] initKey = null)
 ///         starts pre-keyed and the runtime `key()` method is removed.
 ///
 /// Throws: No exceptions are thrown.
-struct BLAKE2Impl(T, uint digestSize, alias iv,
+private struct BLAKE2Impl(T, uint digestSize, alias iv,
     size_t ROUNDS, uint R1, uint R2, uint R3, uint R4,
     immutable(ubyte)[] initKey = null)
 {
@@ -446,21 +438,38 @@ private:
     }
 }
 
-/// Convenience alias using the BLAKE2b-512 implementation.
-auto blake2b_Of(T...)(T data)
+/// BLAKE2b-512 digest of data.
+auto blake2bOf(T...)(T data)
 {
     return digest!(BLAKE2b512, T)(data);
 }
-/// Alias of blake2b_Of. Since "BLAKE2" refers to BLAKE2b.
-alias blake2_Of = blake2b_Of;
-/// Convenience alias using the BLAKE2s-256 implementation.
-auto blake2s_Of(T...)(T data)
+/// Alias of blake2bOf. Since "BLAKE2" refers to BLAKE2b.
+alias blake2Of = blake2bOf;
+/// BLAKE2s-256 digest of data.
+auto blake2sOf(T...)(T data)
 {
     return digest!(BLAKE2s256, T)(data);
 }
 
-/// Adds keyed to digest.
-class WrapperDigestKeyed(T) if (isDigest!T) : WrapperDigest!T
+/// Deprecated alias of blake2bOf.
+deprecated("Use blake2bOf") alias blake2b_Of = blake2bOf;
+/// Deprecated alias of blake2Of.
+deprecated("Use blake2Of") alias blake2_Of = blake2bOf;
+/// Deprecated alias of blake2sOf.
+deprecated("Use blake2sOf") alias blake2s_Of = blake2sOf;
+
+/// OOP API digest with runtime keying, for digests that have a key method.
+///
+/// Examples:
+/// ---
+/// alias BLAKE2b256 = BLAKE2b!(256);
+/// WrapperDigestKeyed!BLAKE2b256 dgst = new WrapperDigestKeyed!BLAKE2b256();
+/// dgst.key(secret);
+/// dgst.put(data);
+/// ubyte[] result = dgst.finish();
+/// ---
+class WrapperDigestKeyed(T) if (isDigest!T && is(typeof(T.init.key(null)) == bool))
+    : WrapperDigest!T
 {
     /// Initiates a key with the digest.
     ///
@@ -468,9 +477,8 @@ class WrapperDigestKeyed(T) if (isDigest!T) : WrapperDigest!T
     /// has been fed. The key limit is 64 bytes for BLAKE2b and 32 bytes for
     /// BLAKE2s, as specified by RFC 7693.
     ///
-    /// Throws: `Exception` if the underlying digest refuses the key — that
-    /// is, if the key exceeds the maximum size, or if data has already been
-    /// put() into the digest.
+    /// Throws: `Exception` if the underlying digest refuses the key, either
+    /// because the key exceeds the maximum size or data was already put.
     /// Params: input = Key.
     @trusted void key(scope const(ubyte)[] input)
     {
@@ -512,10 +520,10 @@ private alias toHexLower = toHexString!(LetterCase.lower);
 /// Empty input.
 @safe unittest
 {
-    assert(blake2b_Of("").toHexLower() ==
+    assert(blake2bOf("").toHexLower() ==
             "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419" ~
             "d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce");
-    assert(blake2s_Of("")
+    assert(blake2sOf("")
             .toHexLower() ==
             "69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9");
 }
@@ -560,17 +568,17 @@ private alias toHexLower = toHexString!(LetterCase.lower);
 {
     enum TEXT = "abc";
 
-    assert(blake2b_Of(TEXT) == digest!BLAKE2b512(TEXT));
-    assert(blake2s_Of(TEXT) == digest!BLAKE2s256(TEXT));
+    assert(blake2bOf(TEXT) == digest!BLAKE2b512(TEXT));
+    assert(blake2sOf(TEXT) == digest!BLAKE2s256(TEXT));
 }
 
 /// Using convenience aliases on "abc".
 @safe unittest
 {
-    assert(blake2b_Of("abc").toHexLower() ==
+    assert(blake2bOf("abc").toHexLower() ==
             "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1" ~
             "7d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
-    assert(blake2s_Of("abc")
+    assert(blake2sOf("abc")
             .toHexLower() ==
             "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982");
 }

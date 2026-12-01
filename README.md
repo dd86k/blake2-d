@@ -48,7 +48,7 @@ The template API uses a structure template and is a good choice if your
 application only plans to support one digest algorithm.
 
 ```d
-import std.cov : hexString;
+import std.conv : hexString;
 
 BLAKE2b512 b2b512;
 b2b512.put("abc");
