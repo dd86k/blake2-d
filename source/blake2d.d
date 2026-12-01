@@ -451,13 +451,6 @@ auto blake2sOf(T...)(T data)
     return digest!(BLAKE2s256, T)(data);
 }
 
-/// Deprecated alias of blake2bOf.
-deprecated("Use blake2bOf") alias blake2b_Of = blake2bOf;
-/// Deprecated alias of blake2Of.
-deprecated("Use blake2Of") alias blake2_Of = blake2bOf;
-/// Deprecated alias of blake2sOf.
-deprecated("Use blake2sOf") alias blake2s_Of = blake2sOf;
-
 /// OOP API digest with runtime keying, for digests that have a key method.
 ///
 /// Examples:
